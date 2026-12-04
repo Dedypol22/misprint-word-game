@@ -1,6 +1,7 @@
 // serve.ts — tiny static server for playing MISPRINT! locally.
 // Job: serve the game/ folder over HTTP on port 8080 (or --port N)
-// using only the Node standard library. Paths outside game/ are refused.
+// using only the Node standard library. Paths outside game/ are
+// refused, so the repository's other files stay private.
 // Run: node serve.ts  →  open http://localhost:8080
 
 import { createServer } from "node:http";

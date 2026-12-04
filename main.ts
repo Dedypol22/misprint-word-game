@@ -1,7 +1,7 @@
-// main.ts — hand-in script for the MISPRINT! make.fun entry.
-// Job: copy the finished game and its screenshots into the output
-// directory, then build dossier.json with the house library so the
-// grader can judge the entry from screenshots + source outline.
+// main.ts — hand-in script for the MISPRINT! v3 make.fun entry.
+// Job: copy the finished game and its four screenshots into the
+// output directory, then build dossier.json with the house library
+// so the grader can judge the entry from screenshots + source.
 // Run: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
