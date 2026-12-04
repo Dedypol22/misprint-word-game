@@ -1,12 +1,13 @@
 // shots.js — screenshot staging for MISPRINT!
 // Job: drive the REAL engine into genuine, deterministic states for the
 // four hand-in screenshots (?shot=cover|howto|fixed|press). Nothing here
-// fakes state: every screen is reached through engine calls.
+// fakes state: every screen is reached through engine calls. The cover
+// is the real front page; the fixed and press shots earn their saboteur
+// clue letters by actually solving queued stories.
 
 import {
-  startEdition, beginStory, pickWord, pickLetter, pickReplacement, nextStory,
+  startEdition, pickWord, pickLetter, pickReplacement, nextStory,
 } from "./engine.js";
-import { storyById } from "./stories.js";
 
 function lieWordIndex(game, lieIndex) {
   return game.current.words.findIndex((w) => w.isLie && w.lieIndex === lieIndex);
@@ -27,16 +28,10 @@ function solveCurrentStory(game) {
 }
 
 function stageCover(game) {
-  // Edition 2 (City Desk), the thyme/rhyme story: word found, lying
-  // letter found, true-letter tray open — the whole twist in one frame.
-  startEdition(game, 1);
-  beginStory(game, storyById("t2-thyme"));
-  const lie = game.current.lies[0];
-  pickWord(game, lieWordIndex(game, lie.index));
-  pickLetter(game, lie.at);
-  game.current.feedback = { kind: "good", text: "Found it. Now pick the true letter.", delta: 0 };
-  game.current.instruction = "Pick the true letter.";
-  return "story";
+  // The genuine first screen: masthead, the CAT → HAT twist strip, the
+  // saboteur panel, and the five clickable edition cards.
+  game.screen = "front";
+  return "front";
 }
 
 function stageHowTo(game) {
@@ -45,13 +40,19 @@ function stageHowTo(game) {
 }
 
 function stageFixed(game) {
+  // Morning Edition: print story 1 (clue M), advance, then print the
+  // salt story — the fixed screen shows the FIXED stamp, the flipped
+  // true letter, and two saboteur clues earned so far.
   startEdition(game, 0);
-  beginStory(game, storyById("t1-salt"));
+  solveCurrentStory(game);
+  nextStory(game);
   solveCurrentStory(game);
   return "fixed";
 }
 
 function stagePress(game) {
+  // City Desk played end to end: five printed stories spell the
+  // saboteur's name, so the press screen shows the unmasking finale.
   startEdition(game, 1);
   let guard = 0;
   while (game.screen !== "press" && guard < 12) {

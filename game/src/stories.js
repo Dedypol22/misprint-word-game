@@ -1,13 +1,26 @@
 // stories.js — the story bank and edition definitions for MISPRINT!
 // Job: hold every sabotaged sentence (one lying letter per lie) plus the
-// five edition recipes. No game logic lives here; engine.js reads this data.
+// five edition recipes. Each edition also carries its saboteur: the five
+// queued stories are ordered so their first true letters spell the
+// saboteur's name, one clue letter per printed story. No game logic
+// lives here; engine.js reads this data.
 
 export const EDITIONS = [
-  { id: "morning", name: "Morning Edition", tier: 1, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 0, blurb: "Obvious, funny lies. Warm up your eyes." },
-  { id: "city", name: "City Desk", tier: 2, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 0, blurb: "Subtler lies hiding in plain sight." },
-  { id: "double", name: "Double Trouble", tier: 3, stories: 5, inkPerStory: 140, passInk: 450, timeLimit: 0, blurb: "Two lying letters in every story. 140 ink each." },
-  { id: "deadline", name: "Deadline", tier: 4, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 45, blurb: "45 seconds a story. Speed earns ink." },
-  { id: "decoy", name: "The Decoy Edition", tier: 5, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 0, blurb: "One lie — and one odd word that is true." },
+  { id: "morning", name: "Morning Edition", tier: 1, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 0, difficulty: "Easy · warm-up", blurb: "Obvious, funny lies. Warm up your eyes.",
+    queue: ["t1-mice", "t1-salt", "t1-bone", "t1-leg", "t1-glass"],
+    saboteur: { name: "MABEL", role: "the night-shift typesetter", closing: "Mabel swapped the letters to prove nobody really reads the paper — your five fixes read her name aloud." } },
+  { id: "city", name: "City Desk", tier: 2, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 0, difficulty: "Medium · subtle", blurb: "Subtler lies hiding in plain sight.",
+    queue: ["t2-hedge", "t2-quiet", "t2-moon", "t2-river", "t2-key"],
+    saboteur: { name: "HENRY", role: "the rival paper's copy boy", closing: "Henry fed lying letters to our press to make the rival paper look honest — until your clues printed his name." } },
+  { id: "double", name: "Double Trouble", tier: 3, stories: 5, inkPerStory: 140, passInk: 450, timeLimit: 0, difficulty: "Hard · two lies", blurb: "Two lying letters in every story. 140 ink each.",
+    queue: ["t3-milk-plate", "t3-bird-lake", "t3-cake-tea", "t3-ball-goal", "t3-fish-pond"],
+    saboteur: { name: "MICAH", role: "the ink supplier", closing: "Micah doubled every lie so the paper would burn through his ink — your double fixes spelled him out." } },
+  { id: "deadline", name: "Deadline", tier: 4, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 45, difficulty: "Hard · 45s clock", blurb: "45 seconds a story. Speed earns ink.",
+    queue: ["t4-jacket", "t4-map", "t4-pen", "t4-bell", "t4-ticket"],
+    saboteur: { name: "JANET", role: "the clock-winder", closing: "Janet raced the deadline to hide her swaps before the presses rolled — your speed printed her name in time." } },
+  { id: "decoy", name: "The Decoy Edition", tier: 5, stories: 5, inkPerStory: 100, passInk: 320, timeLimit: 0, difficulty: "Tricky · decoys", blurb: "One lie — and one odd word that is true.",
+    queue: ["t5-fair", "t5-rolls", "t5-star", "t5-wind", "t5-kite"],
+    saboteur: { name: "FRANK", role: "the proofreader", closing: "Frank hid his lies behind odd-but-true decoys and trusted no one to check — your clues saw through every one." } },
 ];
 
 export const STORIES = [
@@ -24,6 +37,8 @@ export const STORIES = [
   { id: "t1-toast", tier: 1, text: "He spread butter on the warm {lie}.", lies: [ { word: "COAST", truth: "TOAST", at: 0, glossLie: "the seashore", glossTruth: "browned bread", payoff: "Much tastier than sand." } ] },
   { id: "t1-bone", tier: 1, text: "The dog buried its {lie} under the oak tree.", lies: [ { word: "CONE", truth: "BONE", at: 0, glossLie: "a pointed shape", glossTruth: "a dog's buried treasure", payoff: "The dog approves." } ] },
   { id: "t1-glass", tier: 1, text: "She poured the milk into a tall {lie}.", lies: [ { word: "GRASS", truth: "GLASS", at: 1, glossLie: "green lawn plants", glossTruth: "a cup for drinking", payoff: "No more lawn in the milk." } ] },
+  { id: "t1-leg", tier: 1, text: "The pirate tapped his wooden {lie} on the deck.", lies: [ { word: "LAG", truth: "LEG", at: 1, glossLie: "a delay", glossTruth: "a limb for standing on", payoff: "The pirate stands tall again." } ] },
+  { id: "t1-apple", tier: 1, text: "She picked a shiny red {lie} from the orchard tree.", lies: [ { word: "APPLY", truth: "APPLE", at: 4, glossLie: "to put something on", glossTruth: "a round orchard fruit", payoff: "An apple a day, correctly spelled." } ] },
 
   // ---- Tier 2 · City Desk: subtler lies ----
   { id: "t2-quiet", tier: 2, text: "The librarian whispered to keep the room {lie}.", lies: [ { word: "QUILT", truth: "QUIET", at: 3, glossLie: "a warm stitched blanket", glossTruth: "free from noise", payoff: "Blankets make poor librarians." } ] },
@@ -38,6 +53,9 @@ export const STORIES = [
   { id: "t2-concert", tier: 2, text: "The orchestra tuned their strings before the {lie}.", lies: [ { word: "CONVERT", truth: "CONCERT", at: 3, glossLie: "a person who changed beliefs", glossTruth: "a musical performance", payoff: "The music begins." } ] },
   { id: "t2-rack", tier: 2, text: "She hung the wet towels on the {lie}.", lies: [ { word: "ROCK", truth: "RACK", at: 1, glossLie: "a stone", glossTruth: "a frame for hanging things", payoff: "Towels dry faster off rocks." } ] },
   { id: "t2-hood", tier: 2, text: "The mechanic checked the oil under the {lie}.", lies: [ { word: "WOOD", truth: "HOOD", at: 0, glossLie: "timber from trees", glossTruth: "a car's engine cover", payoff: "The engine thanks you." } ] },
+  { id: "t2-moon", tier: 2, text: "The owl watched the {lie} rise over the barn.", lies: [ { word: "MOOD", truth: "MOON", at: 3, glossLie: "a feeling", glossTruth: "the night light in the sky", payoff: "The owl prefers the moon." } ] },
+  { id: "t2-shoes", tier: 2, text: "He polished his {lie} until they shone like mirrors.", lies: [ { word: "SHOTS", truth: "SHOES", at: 3, glossLie: "photographs or gunfire", glossTruth: "footwear", payoff: "Shining, and correctly shod." } ] },
+  { id: "t2-hive", tier: 2, text: "The beekeeper checked the {lie} for fresh honey.", lies: [ { word: "DIVE", truth: "HIVE", at: 0, glossLie: "a jump into water", glossTruth: "a home for bees", payoff: "The bees were home." } ] },
 
   // ---- Tier 3 · Double Trouble: two lying letters per story ----
   { id: "t3-dogcat", tier: 3, text: "The {lie1} chased the {lie2} around the garden.", lies: [ { word: "HOG", truth: "DOG", at: 0, glossLie: "a pig", glossTruth: "a loyal pet that barks", payoff: "The chase makes sense again." }, { word: "BAT", truth: "CAT", at: 0, glossLie: "a flying mammal", glossTruth: "a pet that purrs", payoff: "Two fixes, one garden." } ] },
@@ -48,6 +66,9 @@ export const STORIES = [
   { id: "t3-coat-bag", tier: 3, text: "She wore a {lie1} and carried a {lie2} to school.", lies: [ { word: "BOAT", truth: "COAT", at: 0, glossLie: "a small ship", glossTruth: "warm outer clothing", payoff: "Ready for school, not sea." }, { word: "BUG", truth: "BAG", at: 1, glossLie: "a small insect", glossTruth: "a carrier for books", payoff: "The bug stays home." } ] },
   { id: "t3-cook-bowl", tier: 3, text: "The {lie1} filled the {lie2} with soup.", lies: [ { word: "BOOK", truth: "COOK", at: 0, glossLie: "pages to read", glossTruth: "a person who makes food", payoff: "Soup's on." }, { word: "HOWL", truth: "BOWL", at: 0, glossLie: "a long animal cry", glossTruth: "a deep dish", payoff: "Much less noisy soup." } ] },
   { id: "t3-ball-goal", tier: 3, text: "He kicked the {lie1} over the {lie2} and cheered.", lies: [ { word: "BELL", truth: "BALL", at: 1, glossLie: "a ringing metal cup", glossTruth: "a round toy for games", payoff: "Goal! The crowd agrees." }, { word: "COAL", truth: "GOAL", at: 0, glossLie: "black rock burned for heat", glossTruth: "the target in a game", payoff: "A clean strike." } ] },
+  { id: "t3-fish-pond", tier: 3, text: "The cat watched the {lie1} swim in the {lie2}.", lies: [ { word: "FIST", truth: "FISH", at: 3, glossLie: "a closed hand", glossTruth: "a swimmer with fins", payoff: "The cat waits, correctly." }, { word: "BOND", truth: "POND", at: 0, glossLie: "a promise or link", glossTruth: "a small lake", payoff: "A much better swimming spot." } ] },
+  { id: "t3-book-chair", tier: 3, text: "She opened the {lie1}, sat on the {lie2}, and read all afternoon.", lies: [ { word: "COOK", truth: "BOOK", at: 0, glossLie: "a person who makes food", glossTruth: "pages to read", payoff: "Chapter one, at last." }, { word: "CHAIN", truth: "CHAIR", at: 4, glossLie: "linked metal rings", glossTruth: "a seat with a back", payoff: "Comfortably seated now." } ] },
+
   // ---- Tier 4 · Deadline: tier-2 style, against the clock ----
   { id: "t4-ticket", tier: 4, text: "She showed her {lie} at the theater door.", lies: [ { word: "PICKET", truth: "TICKET", at: 0, glossLie: "a fence post", glossTruth: "a pass to enter", payoff: "Enjoy the show." } ] },
   { id: "t4-bridge", tier: 4, text: "They crossed the wooden {lie} over the stream.", lies: [ { word: "FRIDGE", truth: "BRIDGE", at: 0, glossLie: "a cold food box", glossTruth: "a path over water", payoff: "Dry feet all round." } ] },
@@ -57,6 +78,8 @@ export const STORIES = [
   { id: "t4-jacket", tier: 4, text: "She zipped her {lie} before the long ride.", lies: [ { word: "PACKET", truth: "JACKET", at: 0, glossLie: "a small parcel", glossTruth: "a warm outer coat", payoff: "Ready to ride." } ] },
   { id: "t4-map", tier: 4, text: "The hiker checked his {lie} at the trail fork.", lies: [ { word: "MOP", truth: "MAP", at: 1, glossLie: "a tool for cleaning floors", glossTruth: "a guide to places", payoff: "North found." } ] },
   { id: "t4-candle", tier: 4, text: "They lit the {lie} when the power went out.", lies: [ { word: "HANDLE", truth: "CANDLE", at: 0, glossLie: "a part you grip", glossTruth: "wax that burns for light", payoff: "Light returns." } ] },
+  { id: "t4-bell", tier: 4, text: "The church {lie} rang across the square at noon.", lies: [ { word: "BALL", truth: "BELL", at: 1, glossLie: "a round toy for games", glossTruth: "a ringing metal cup", payoff: "Noon, announced properly." } ] },
+  { id: "t4-ball", tier: 4, text: "The goalie caught the {lie} with both gloves.", lies: [ { word: "BELL", truth: "BALL", at: 1, glossLie: "a ringing metal cup", glossTruth: "a round toy for games", payoff: "Saved — no bells were caught." } ] },
 
   // ---- Tier 5 · The Decoy Edition: one lie + one odd-but-true word ----
   { id: "t5-rolls", tier: 5, text: "The quaint little bakery sold warm {lie} every morning.", lies: [ { word: "DOLLS", truth: "ROLLS", at: 0, glossLie: "toy figures", glossTruth: "small round breads", payoff: "Fresh from the oven." } ], decoy: { word: "QUAINT", gloss: "charmingly old-fashioned — odd word, true story" } },
@@ -67,6 +90,9 @@ export const STORIES = [
   { id: "t5-sky", tier: 5, text: "The serene lake reflected the evening {lie}.", lies: [ { word: "SLY", truth: "SKY", at: 1, glossLie: "sneaky", glossTruth: "the space above us", payoff: "Calm waters, clear sky." } ], decoy: { word: "SERENE", gloss: "calm and peaceful — odd word, true story" } },
   { id: "t5-wall", tier: 5, text: "She painted the vibrant mural on the school {lie}.", lies: [ { word: "BALL", truth: "WALL", at: 0, glossLie: "a round toy", glossTruth: "the side of a building", payoff: "The wall looks wonderful." } ], decoy: { word: "VIBRANT", gloss: "bright and lively — odd word, true story" } },
   { id: "t5-pond", tier: 5, text: "The cozy cabin stood beside the frozen {lie}.", lies: [ { word: "BOND", truth: "POND", at: 0, glossLie: "a promise or link", glossTruth: "a small lake", payoff: "Winter, properly pictured." } ], decoy: { word: "COZY", gloss: "warm and comfortable — odd word, true story" } },
+  { id: "t5-star", tier: 5, text: "The astronomer photographed the brightest {lie} through her telescope.", lies: [ { word: "STIR", truth: "STAR", at: 2, glossLie: "a mix or a movement", glossTruth: "a bright point in the night sky", payoff: "A stellar fix." } ], decoy: { word: "TELESCOPE", gloss: "a tool for seeing distant stars — odd word, true story" } },
+  { id: "t5-wind", tier: 5, text: "The paper kite danced in the brisk {lie} above the harbor.", lies: [ { word: "WILD", truth: "WIND", at: 2, glossLie: "untamed, not controlled", glossTruth: "moving air", payoff: "Up, up, and correctly away." } ], decoy: { word: "BRISK", gloss: "quick and lively — odd word, true story" } },
+  { id: "t5-clock", tier: 5, text: "The meticulous clockmaker repaired the antique {lie}.", lies: [ { word: "BLOCK", truth: "CLOCK", at: 0, glossLie: "a chunk of wood", glossTruth: "a device that tells time", payoff: "Ticking true again." } ], decoy: { word: "METICULOUS", gloss: "extremely careful — odd word, true story" } },
 ];
 
 export function storyById(id) {

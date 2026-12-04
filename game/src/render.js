@@ -1,10 +1,12 @@
 // render.js — all DOM painting for MISPRINT!
-// Job: turn engine state into broadsheet newspaper HTML. It never changes
-// game state; clicks are reported through data-action attributes that
-// input.js forwards to the engine.
+// Job: turn engine state into broadsheet newspaper HTML: a front page
+// that sells the one-letter twist in a glance, story screens with a
+// saboteur clue row in the HUD, and a press finale that unmasks the
+// saboteur. It never changes game state; clicks are reported through
+// data-action attributes that input.js forwards to the engine.
 
-import { EDITIONS } from "./stories.js";
-import { SCORE, displayInk, editionOf } from "./engine.js";
+import { EDITIONS, STORIES } from "./stories.js";
+import { SCORE, displayInk, editionOf, clueProgress } from "./engine.js";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
@@ -33,6 +35,27 @@ function streakFlame(game) {
   </span>`;
 }
 
+function clueTiles(letters, total, freshIndex) {
+  const tiles = [];
+  for (let i = 0; i < total; i++) {
+    const letter = letters[i];
+    const cls = letter ? "clue-tile clue-found" : "clue-tile clue-blank";
+    const fresh = letter && i === freshIndex ? " clue-fresh" : "";
+    tiles.push(`<span class="${cls}${fresh}" aria-label="${letter ? `Clue letter ${letter}` : "Clue not found yet"}">${letter || "?"}</span>`);
+  }
+  return tiles.join("");
+}
+
+function clueRow(game, freshIndex) {
+  if (game.isExtra || !editionOf(game)) return "";
+  const progress = clueProgress(game);
+  return `<div class="clue-row" aria-label="Saboteur clue letters">
+    <span class="hud-label">Saboteur</span>
+    <span class="clue-tiles">${clueTiles(progress.letters, progress.total, freshIndex == null ? -1 : freshIndex)}</span>
+    <span class="clue-count">${progress.found} of ${progress.total} clues</span>
+  </div>`;
+}
+
 function hud(game) {
   const cur = game.current;
   const ed = editionOf(game);
@@ -41,6 +64,7 @@ function hud(game) {
     ? `Story ${game.solvedCount + game.failedCount + 1} · ${game.failedCount} held`
     : `Story ${game.storyIndex + 1} of ${game.storyQueue.length}`;
   const inkPct = cur ? Math.max(0, Math.min(100, (cur.inkStory / cur.baseInk) * 100)) : 100;
+  const inkLow = inkPct <= 30 ? " ink-low" : "";
   const timer = cur && cur.timed
     ? `<div class="timer" aria-label="Time left"><div class="timer-bar" style="width:${Math.max(0, (cur.timeLeft / 45) * 100)}%"></div><span class="timer-text">${cur.timeLeft}s</span></div>`
     : "";
@@ -49,9 +73,10 @@ function hud(game) {
     <div class="hud-cell"><span class="hud-label">Story</span><span class="hud-value">${esc(storyLabel)}</span></div>
     <div class="hud-cell"><span class="hud-label">Ink</span><span class="hud-value">${displayInk(game)}</span>${streakFlame(game)}</div>
     <div class="hud-cell ink-cell"><span class="hud-label">Story ink ${cur ? Math.max(0, cur.inkStory) : ""}</span>
-      <div class="ink-meter"><div class="ink-fill" style="width:${inkPct}%"></div></div></div>
+      <div class="ink-meter"><div class="ink-fill${inkLow}" style="width:${inkPct}%"></div></div></div>
     ${timer}
-  </div>`;
+  </div>
+  ${clueRow(game)}`;
 }
 
 function feedbackLine(game) {
@@ -59,10 +84,21 @@ function feedbackLine(game) {
   if (!cur) return "";
   const f = cur.feedback;
   const icons = { good: "✓", bad: "✗", warn: "!", hint: "?", info: "›" };
-  return `<div class="feedback feedback-${f.kind}" role="status">
+  const shake = f.kind === "bad" ? " feedback-shake" : "";
+  return `<div class="feedback feedback-${f.kind}${shake}" role="status">
     <span class="feedback-icon">${icons[f.kind] || "›"}</span>
     <span>${esc(f.text)}${deltaText(f.delta)}</span>
   </div>`;
+}
+
+function wordInner(game, word) {
+  const cur = game.current;
+  if (word.fixed && word.isLie) {
+    const lie = cur.lies[word.lieIndex];
+    return word.display.split("").map((ch, i) =>
+      `<span class="letter-flip${i === lie.at ? " letter-true" : ""}">${esc(ch)}</span>`).join("");
+  }
+  return esc(word.display);
 }
 
 function wordButton(game, word) {
@@ -81,7 +117,7 @@ function wordButton(game, word) {
     ? `<span class="stamp stamp-mini">FIXED ✓</span>`
     : word.cleared ? `<span class="cleared-mark" title="Cleared">✓</span>` : "";
   return `<button type="button" class="${classes.join(" ")}" data-action="word" data-index="${word.index}" aria-label="Word ${esc(word.display)}">
-    ${esc(word.display)}${esc(word.post)}${mark}
+    ${wordInner(game, word)}${esc(word.post)}${mark}
   </button>`;
 }
 
@@ -93,6 +129,7 @@ function letterTiles(game) {
     const cls = ["tile"];
     if (i === cur.selectedLetter) cls.push("tile-lying");
     if (i === cur.focusLetter && cur.phase === "letter") cls.push("tile-focus");
+    if (game.shakeLetter === i) cls.push("tile-shake");
     return `<button type="button" class="${cls.join(" ")}" data-action="letter" data-index="${i}" aria-label="Letter ${ch}">${ch}</button>`;
   }).join("");
   return `<div class="tiles" aria-label="Letters of the suspect word">${tiles}</div>`;
@@ -138,36 +175,78 @@ function breakdownHtml(game) {
   </div>`;
 }
 
+function saboteurSilhouette(unmasked) {
+  return `<svg class="saboteur-face${unmasked ? " saboteur-face-open" : ""}" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="38" r="22" fill="currentColor"/>
+    <path d="M14 96c4-20 18-30 36-30s32 10 36 30z" fill="currentColor"/>
+    <rect x="24" y="34" width="52" height="9" rx="4.5" fill="#f6efdd"/>
+    <circle cx="40" cy="38.5" r="3" fill="currentColor"/>
+    <circle cx="60" cy="38.5" r="3" fill="currentColor"/>
+  </svg>`;
+}
+
+function demoStrip() {
+  return `<section class="demo-strip" aria-label="How the twist works">
+    <div class="demo-main">
+      <span class="demo-label">The twist · 1 swapped letter</span>
+      <p class="demo-sentence">He wore a <span class="demo-word demo-word-lie"><span class="demo-letter demo-letter-lie">C</span>AT</span> to keep his head warm.
+      <span class="demo-arrow" aria-hidden="true">→</span>
+      <span class="demo-word demo-word-truth"><span class="demo-letter demo-letter-true">H</span>AT</span></p>
+      <p class="demo-steps"><strong>1</strong> Tap the guilty word <strong>CAT</strong> · <strong>2</strong> Tap the lying letter <span class="demo-letter-lie">C</span> · <strong>3</strong> Print the true letter <span class="demo-letter-true">H</span></p>
+    </div>
+    <div class="demo-stats">
+      <span><strong>${STORIES.length}</strong> stories</span>
+      <span><strong>${EDITIONS.length}</strong> editions</span>
+      <span><strong>5</strong> saboteurs</span>
+    </div>
+  </section>`;
+}
+
+function saboteurPanel(game) {
+  const unmaskedNames = EDITIONS
+    .filter((ed) => game.unmaskedEditions.includes(ed.id))
+    .map((ed) => ed.saboteur.name);
+  const progress = unmaskedNames.length
+    ? `Unmasked so far: <strong>${unmaskedNames.join(" · ")}</strong> (${unmaskedNames.length} of ${EDITIONS.length}).`
+    : "No saboteur unmasked yet. The press is waiting.";
+  return `<section class="saboteur-panel" aria-label="The saboteur">
+    <div class="saboteur-art">${saboteurSilhouette(false)}<span class="saboteur-q">?</span></div>
+    <div class="saboteur-copy">
+      <h2 class="saboteur-title">THE SABOTEUR</h2>
+      <p>Someone is feeding lying letters into our press, one per story. Every story you print reveals <strong>one clue letter</strong> — print all five in an edition and the clues spell the saboteur's name.</p>
+      <p class="saboteur-progress">${progress}</p>
+    </div>
+  </section>`;
+}
+
 export function paintFrontPage(root, game, ui) {
-  const editionRows = EDITIONS.map((ed, i) => {
+  const editionCards = EDITIONS.map((ed, i) => {
     const best = game.bestGrades[ed.id];
     const done = game.completedEditions.includes(ed.id);
-    return `<div class="edition-row">
-      <div class="edition-main">
-        <div class="edition-name">${i + 1}. ${esc(ed.name)} ${done ? '<span class="edition-done">✓ printed</span>' : ""}</div>
-        <div class="edition-blurb">${esc(ed.blurb)} Pass: ${ed.passInk} ink.</div>
-      </div>
-      <div class="edition-grade">${best ? `Best: <strong>${best}</strong>` : "Not printed yet"}</div>
-      <button type="button" class="btn btn-small" data-action="start-edition" data-index="${i}">Start</button>
-    </div>`;
+    const unmasked = game.unmaskedEditions.includes(ed.id);
+    const status = done ? "✓ PRINTED" : "OPEN";
+    const saboteurLine = unmasked
+      ? `Saboteur: <strong>${ed.saboteur.name}</strong> — unmasked`
+      : "Saboteur: ??? — 5 clues to find";
+    return `<button type="button" class="edition-card" data-action="start-edition" data-index="${i}" aria-label="Start ${esc(ed.name)}">
+      <span class="edition-card-top"><span class="edition-name">${i + 1}. ${esc(ed.name)}</span><span class="edition-status${done ? " edition-status-done" : ""}">${status}</span></span>
+      <span class="edition-meta">${ed.stories} stories · ${esc(ed.difficulty)} · Pass ${ed.passInk} ink${best ? ` · Best <strong class="edition-best">${best}</strong>` : ""}</span>
+      <span class="edition-saboteur">${saboteurLine}</span>
+    </button>`;
   }).join("");
 
-  root.innerHTML = `<main class="page">
+  root.innerHTML = `<main class="page page-front">
     <header class="masthead">
       <div class="masthead-top"><span>Vol. I · No. 1</span><span>Price: one sharp eye</span></div>
       <div class="masthead-rule"></div>
-      <h1 class="title">MISPRINT!</h1>
+      <h1 class="title">THE DAILY MISPRINT</h1>
       <div class="tagline">Every word is spelled right. One letter is lying.</div>
       <div class="masthead-rule"></div>
     </header>
+    ${demoStrip()}
     <section class="front-grid">
       <div class="front-main">
-        <p class="lede">Each story below reads perfectly — except one word has been sabotaged by a single letter. Spellcheck cannot find it. Only reading can. Tap the guilty word, tap the lying letter, print the true one.</p>
-        <div class="example-card">
-          <div class="example-label">Worked example</div>
-          <p class="example-sentence">The chef tasted the soup and reached for more <span class="example-lie">SILT</span>.</p>
-          <p class="example-fix"><span class="example-lie">SILT</span> (mud) → <span class="example-truth">SALT</span> (seasoning). The soup thanks you.</p>
-        </div>
+        ${saboteurPanel(game)}
         <div class="front-actions">
           <button type="button" class="btn btn-primary" data-action="start-edition" data-index="0">Start Edition 1</button>
           <button type="button" class="btn" data-action="howto">How to play</button>
@@ -176,8 +255,8 @@ export function paintFrontPage(root, game, ui) {
         <p class="front-note">Keyboard: ← → move · Enter select · A–Z type the true letter · H hint · N next · Esc front page.</p>
       </div>
       <aside class="front-side">
-        <h2 class="side-title">Today's editions</h2>
-        ${editionRows}
+        <h2 class="side-title">Today's editions — tap to play</h2>
+        ${editionCards}
       </aside>
     </section>
   </main>`;
@@ -191,6 +270,7 @@ export function paintHowTo(root, game, ui) {
       <li><strong>Read the story.</strong> One letter has been swapped, turning a word into a different real word that breaks the meaning. Tap the word that doesn't belong. <span class="cost">Wrong word: ${SCORE.WRONG_WORD} ink.</span></li>
       <li><strong>Tap the lying letter</strong> inside that word. <span class="cost">Wrong letter: ${SCORE.WRONG_LETTER} ink.</span></li>
       <li><strong>Pick the true letter</strong> from the tray — or just type it. Fix the word and the story prints with a stamp and a gloss card. <span class="cost">Wrong letter pick: ${SCORE.WRONG_REPLACEMENT} ink.</span></li>
+      <li><strong>Unmask the saboteur.</strong> Each printed story reveals one clue letter in the HUD — five clues spell the name of the saboteur behind that edition.</li>
     </ol>
     <div class="example-card">
       <div class="example-label">Try it in your head</div>
@@ -204,7 +284,7 @@ export function paintHowTo(root, game, ui) {
         <li>A perfect story (no mistakes, no hints) earns +20 “Clean copy!” plus a streak bonus up to +25.</li>
         <li>Pass an edition with 320 ink (450 in Double Trouble). Grades run S · A · B · C · D.</li>
         <li>Deadline: 45 seconds a story, +1 ink per second left. The Decoy Edition hides one odd-but-true word: picking it costs 5 ink.</li>
-        <li>Extra! Extra! is endless — three held stories end the run.</li>
+        <li>A held story reveals no clue — print all five to unmask the saboteur at press time. Extra! Extra! is endless: three held stories end the run.</li>
       </ul>
     </div>
     <div class="front-actions">
@@ -232,6 +312,21 @@ export function paintStory(root, game, ui) {
   </main>`;
 }
 
+function clueBanner(game) {
+  if (game.isExtra || !editionOf(game)) return "";
+  const b = game.lastBreakdown;
+  if (b && b.failed) {
+    return `<div class="clue-banner clue-banner-held">No clue from this story — it was held. The saboteur keeps one letter hidden.</div>`;
+  }
+  const clue = game.lastClue;
+  if (!clue) return "";
+  const progress = clueProgress(game);
+  return `<div class="clue-banner">
+    <span class="clue-banner-text">Clue letter unlocked: <strong>${clue.letter}</strong> — saboteur ${progress.found} of ${progress.total}</span>
+    <span class="clue-tiles">${clueTiles(progress.letters, progress.total, clue.position)}</span>
+  </div>`;
+}
+
 export function paintFixed(root, game, ui) {
   const cur = game.current;
   const b = game.lastBreakdown;
@@ -250,7 +345,8 @@ export function paintFixed(root, game, ui) {
       <p class="fixed-sub">${sub}</p>
     </div>
     <section class="sentence sentence-fixed" aria-label="Fixed story sentence">${sentenceHtml(game)}</section>
-    <div class="stamp-row"><span class="stamp">${failed ? "HELD" : "FIXED ✓"}</span></div>
+    <div class="stamp-row"><span class="stamp stamp-slam">${failed ? "HELD" : "FIXED ✓"}</span></div>
+    ${clueBanner(game)}
     <div class="fixed-grid">
       <div>${glossCards(game)}</div>
       <div>${breakdownHtml(game)}</div>
@@ -262,8 +358,36 @@ export function paintFixed(root, game, ui) {
   </main>`;
 }
 
+function unmaskBlock(game, result) {
+  if (result.isExtra || !result.saboteur) return "";
+  const sab = result.saboteur;
+  if (result.unmasked) {
+    const nameTiles = sab.name.split("").map((ch) => `<span class="clue-tile clue-found clue-big">${ch}</span>`).join("");
+    return `<div class="unmask unmask-open">
+      <div class="unmask-art">${saboteurSilhouette(true)}</div>
+      <div class="unmask-copy">
+        <div class="unmask-kicker">The five clues spell</div>
+        <div class="clue-tiles unmask-name">${nameTiles}</div>
+        <p class="unmask-line"><strong>${sab.name}</strong>, ${esc(sab.role)}.</p>
+        <p class="unmask-closing">${esc(sab.closing)}</p>
+      </div>
+      <span class="stamp stamp-slam unmask-stamp">SABOTEUR UNMASKED</span>
+    </div>`;
+  }
+  const found = result.clues.filter(Boolean).length;
+  return `<div class="unmask">
+    <div class="unmask-art">${saboteurSilhouette(false)}<span class="saboteur-q">?</span></div>
+    <div class="unmask-copy">
+      <div class="unmask-kicker">The saboteur is still hiding</div>
+      <div class="clue-tiles unmask-name">${clueTiles(result.clues, result.clues.length, -1)}</div>
+      <p class="unmask-closing">Only ${found} of ${result.clues.length} clues printed. Print every story in this edition to unmask the saboteur.</p>
+    </div>
+    <span class="stamp stamp-slam unmask-stamp unmask-stamp-held">STILL AT LARGE</span>
+  </div>`;
+}
+
 export function paintPress(root, game, ui) {
-  const result = game.lastResult || { ink: displayInk(game), maxInk: 0, grade: "—", passed: false, perfects: game.perfects, solved: game.solvedCount, failed: game.failedCount, isExtra: game.isExtra };
+  const result = game.lastResult || { ink: displayInk(game), maxInk: 0, grade: "—", passed: false, perfects: game.perfects, solved: game.solvedCount, failed: game.failedCount, isExtra: game.isExtra, unmasked: false, clues: [], saboteur: null };
   const ed = editionOf(game);
   let title, sub, actions;
   if (result.isExtra) {
@@ -292,6 +416,7 @@ export function paintPress(root, game, ui) {
       <div class="press-grade" aria-label="Grade ${result.grade}">${result.isExtra ? "✦" : result.grade}</div>
       <h2 class="screen-title">${esc(title)}</h2>
       <p class="press-sub">${esc(sub)}</p>
+      ${unmaskBlock(game, result)}
       <div class="press-stats">
         <div><span class="hud-label">Ink</span><strong>${result.ink}</strong></div>
         <div><span class="hud-label">Printed</span><strong>${result.solved}</strong></div>
@@ -304,14 +429,18 @@ export function paintPress(root, game, ui) {
 }
 
 export function paintComplete(root, game, ui) {
-  const gradeRows = EDITIONS.map((ed) =>
-    `<div class="complete-row"><span>${esc(ed.name)}</span><strong>${game.bestGrades[ed.id] || "—"}</strong></div>`).join("");
+  const result = game.lastResult || { unmasked: false, clues: [], saboteur: null, isExtra: false };
+  const gradeRows = EDITIONS.map((ed) => {
+    const unmasked = game.unmaskedEditions.includes(ed.id);
+    return `<div class="complete-row"><span>${esc(ed.name)}${unmasked ? ` · <span class="complete-saboteur">${ed.saboteur.name} unmasked</span>` : ""}</span><strong>${game.bestGrades[ed.id] || "—"}</strong></div>`;
+  }).join("");
   root.innerHTML = `<main class="page">
     ${mastheadSmall()}
     <div class="press-card complete-card">
-      <div class="complete-kicker">All five editions printed</div>
+      <div class="complete-kicker">The Decoy Edition goes to press</div>
       <h2 class="screen-title">Editor-in-Chief!</h2>
       <p class="press-sub">No lying letter survives your desk. Total ink earned: <strong>${game.totalInk}</strong>.</p>
+      ${unmaskBlock(game, result)}
       <div class="complete-grades">${gradeRows}</div>
     </div>
     <div class="front-actions">
@@ -331,4 +460,10 @@ export function renderApp(root, game, ui) {
     case "complete": paintComplete(root, game, ui); break;
     default: paintFrontPage(root, game, ui); break;
   }
+  // Newspaper page-turn: animate only when the screen or story changes,
+  // not on every click inside one story.
+  const key = `${game.screen}:${game.editionIndex}:${game.isExtra}:${game.storyIndex}:${game.solvedCount + game.failedCount}`;
+  const page = root.querySelector(".page");
+  if (page && ui && ui.lastPageKey !== key) page.classList.add("page-enter");
+  if (ui) ui.lastPageKey = key;
 }

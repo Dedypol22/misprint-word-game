@@ -1,9 +1,12 @@
 // engine.js — the pure game state machine for MISPRINT!
 // Job: own all rules and state (editions, lies, ink, hints, streaks,
-// deadline, decoys) with zero DOM access, so render.js only paints and
-// shots.js can drive genuine states. Deterministic: mulberry32 seeded RNG.
+// deadline, decoys, and the saboteur clue letters) with zero DOM access,
+// so render.js only paints and shots.js can drive genuine states.
+// Deterministic: mulberry32 seeded RNG. Edition story queues are fixed
+// in stories.js so each printed story's first true letter spells the
+// edition saboteur's name, one clue letter per story.
 
-import { STORIES, EDITIONS, storiesForTier } from "./stories.js";
+import { STORIES, EDITIONS, storiesForTier, storyById } from "./stories.js";
 
 export const SCORE = {
   BASE: 100,
@@ -79,14 +82,31 @@ export function createGame(seed) {
     solvedCount: 0,
     bestGrades: {},
     completedEditions: [],
+    clues: [],
+    unmaskedEditions: [],
+    lastClue: null,
     lastBreakdown: null,
     lastResult: null,
     shakeWord: -1,
+    shakeLetter: -1,
   };
 }
 
 export function editionOf(game) {
   return game.editionIndex == null ? null : EDITIONS[game.editionIndex];
+}
+
+export function saboteurOf(game) {
+  const ed = editionOf(game);
+  return ed && ed.saboteur ? ed.saboteur : null;
+}
+
+export function clueProgress(game) {
+  const ed = editionOf(game);
+  const total = ed ? ed.stories : 0;
+  const letters = [];
+  for (let i = 0; i < total; i++) letters.push(game.clues[i] || null);
+  return { letters, total, found: letters.filter(Boolean).length, complete: total > 0 && letters.every(Boolean) };
 }
 
 function baseInkFor(game, story) {
@@ -143,6 +163,7 @@ export function beginStory(game, story) {
     hintHalf: null,
     hintLetter: null,
     decoyCleared: false,
+    clueLetter: null,
     timeLeft: ed && ed.timeLimit ? ed.timeLimit : 0,
     timed: !!(ed && ed.timeLimit),
     failed: false,
@@ -152,6 +173,8 @@ export function beginStory(game, story) {
   };
   game.screen = "story";
   game.shakeWord = -1;
+  game.shakeLetter = -1;
+  game.lastClue = null;
   return game.current;
 }
 
@@ -160,13 +183,18 @@ export function startEdition(game, editionIndex) {
   if (!ed) return game;
   game.editionIndex = editionIndex;
   game.isExtra = false;
-  game.storyQueue = shuffled(game.rng, storiesForTier(ed.tier)).slice(0, ed.stories);
+  const queued = (ed.queue || []).map((id) => storyById(id)).filter(Boolean);
+  game.storyQueue = queued.length === ed.stories
+    ? queued
+    : shuffled(game.rng, storiesForTier(ed.tier)).slice(0, ed.stories);
   game.storyIndex = 0;
   game.editionInk = 0;
   game.streak = 0;
   game.perfects = 0;
   game.failedCount = 0;
   game.solvedCount = 0;
+  game.clues = new Array(ed.stories).fill(null);
+  game.lastClue = null;
   game.lastBreakdown = null;
   game.lastResult = null;
   beginStory(game, game.storyQueue[0]);
@@ -183,6 +211,8 @@ export function startExtra(game) {
   game.perfects = 0;
   game.failedCount = 0;
   game.solvedCount = 0;
+  game.clues = [];
+  game.lastClue = null;
   game.lastBreakdown = null;
   game.lastResult = null;
   beginStory(game, game.storyQueue[0]);
@@ -216,6 +246,7 @@ export function pickWord(game, wordIndex) {
   const word = cur.words[wordIndex];
   if (!word) return game;
   game.shakeWord = -1;
+  game.shakeLetter = -1;
   cur.focusWord = wordIndex;
 
   if (word.fixed) {
@@ -264,10 +295,12 @@ export function pickLetter(game, letterIndex) {
   cur.focusLetter = letterIndex;
   if (letterIndex === lie.at) {
     cur.selectedLetter = letterIndex;
+    game.shakeLetter = -1;
     cur.phase = "replacement";
     cur.instruction = INSTRUCTIONS.replacement;
     setFeedback(game, "good", "That letter is lying. Pick the true letter.", 0);
   } else {
+    game.shakeLetter = letterIndex;
     applyCost(game, SCORE.WRONG_LETTER, "bad", "That letter is honest.");
   }
   return game;
@@ -284,6 +317,7 @@ export function pickReplacement(game, letter) {
 
   if (pick === lie.truth.charAt(lie.at)) {
     lie.fixed = true;
+    game.shakeLetter = -1;
     const word = cur.words[cur.selectedWord];
     word.fixed = true;
     word.display = sentenceCase(lie.truth, cur.selectedWord === 0);
@@ -299,6 +333,7 @@ export function pickReplacement(game, letter) {
       setFeedback(game, "good", `${INSTRUCTIONS.oneDown} Tap the other word that doesn't belong.`, 0);
     }
   } else {
+    game.shakeLetter = lie.at;
     applyCost(game, SCORE.WRONG_REPLACEMENT, "bad", `“${candidate}” still limps. Try another letter.`);
   }
   return game;
@@ -359,6 +394,18 @@ function finishStory(game) {
   if (game.isExtra) game.extraInk += total; else game.editionInk += total;
   game.totalInk += total;
   game.solvedCount += 1;
+  // Saboteur arc: a printed story reveals one clue letter — the true
+  // letter of its first lie. Five printed stories spell the name.
+  if (!game.isExtra && editionOf(game)) {
+    const firstLie = cur.lies[0];
+    const clueLetter = firstLie.truth.charAt(firstLie.at);
+    cur.clueLetter = clueLetter;
+    game.clues[game.storyIndex] = clueLetter;
+    game.lastClue = { letter: clueLetter, position: game.storyIndex, total: game.storyQueue.length };
+  } else {
+    cur.clueLetter = null;
+    game.lastClue = null;
+  }
   game.screen = "fixed";
   return game;
 }
@@ -369,6 +416,8 @@ export function failStory(game, reason) {
   cur.phase = "done";
   cur.failed = true;
   cur.failReason = reason || "ink";
+  cur.clueLetter = null;
+  game.lastClue = null;
   game.streak = 0;
   game.failedCount += 1;
   cur.lies.forEach((lie) => {
@@ -409,13 +458,14 @@ export function gradeFor(pct) {
 export function editionResult(game) {
   const ed = editionOf(game);
   if (game.isExtra || !ed) {
-    return { ink: game.extraInk, maxInk: 0, pct: 0, grade: "—", passed: false, perfects: game.perfects, solved: game.solvedCount, failed: game.failedCount, isExtra: true };
+    return { ink: game.extraInk, maxInk: 0, pct: 0, grade: "—", passed: false, perfects: game.perfects, solved: game.solvedCount, failed: game.failedCount, isExtra: true, unmasked: false, clues: [], saboteur: null };
   }
   const maxInk = ed.stories * ed.inkPerStory;
   const ink = game.editionInk;
   const pct = Math.min(1, ink / maxInk);
   const passed = ink >= ed.passInk;
-  return { ink, maxInk, pct, grade: gradeFor(pct), passed, perfects: game.perfects, solved: game.solvedCount, failed: game.failedCount, passInk: ed.passInk, isExtra: false };
+  const progress = clueProgress(game);
+  return { ink, maxInk, pct, grade: gradeFor(pct), passed, perfects: game.perfects, solved: game.solvedCount, failed: game.failedCount, passInk: ed.passInk, isExtra: false, unmasked: progress.complete, clues: progress.letters, saboteur: ed.saboteur || null };
 }
 
 export function nextStory(game) {
@@ -446,6 +496,7 @@ export function nextStory(game) {
   const rank = { S: 5, A: 4, B: 3, C: 2, D: 1 };
   if (!prevBest || rank[result.grade] > rank[prevBest]) game.bestGrades[ed.id] = result.grade;
   if (result.passed && !game.completedEditions.includes(ed.id)) game.completedEditions.push(ed.id);
+  if (result.unmasked && !game.unmaskedEditions.includes(ed.id)) game.unmaskedEditions.push(ed.id);
   game.screen = ed.id === "decoy" && result.passed ? "complete" : "press";
   return game;
 }
@@ -453,6 +504,7 @@ export function nextStory(game) {
 export function goFront(game) {
   game.screen = "front";
   game.shakeWord = -1;
+  game.shakeLetter = -1;
   return game;
 }
 
