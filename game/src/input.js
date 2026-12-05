@@ -1,7 +1,6 @@
-// input.js — mouse, touch and keyboard for MISPRINT! v3.
-// Translates clicks and keys into handler calls. It knows the
-// data-action vocabulary painted by render.js, but no game rules:
-// every decision still happens in engine.js.
+// input.js — mouse and keyboard binding for MISPRINT!
+// Job: translate clicks and key presses into handler calls. It knows the
+// data-action vocabulary painted by render.js, but no game rules.
 
 export function bindInput(root, handlers) {
   function onClick(event) {
@@ -15,14 +14,9 @@ export function bindInput(root, handlers) {
     else if (action === "next") handlers.onNext();
     else if (action === "front") handlers.onFront();
     else if (action === "howto") handlers.onHowTo();
-    else if (action === "pressroom") handlers.onPressroom(el.dataset.tab || "upgrades");
-    else if (action === "tab") handlers.onPressroom(el.dataset.tab);
-    else if (action === "buy") handlers.onBuy(el.dataset.id);
+    else if (action === "extra") handlers.onExtra();
+    else if (action === "rush") handlers.onRush();
     else if (action === "start-edition") handlers.onStartEdition(Number(el.dataset.index));
-    else if (action === "daily") handlers.onDaily();
-    else if (action === "speed") handlers.onSpeed();
-    else if (action === "mute") handlers.onMute();
-    else if (action === "reset-save") handlers.onResetSave();
   }
 
   function onKeyDown(event) {

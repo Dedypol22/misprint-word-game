@@ -1,19 +1,15 @@
-// main.js — boot and wiring for MISPRINT! v3.
-// Reads ?shot= / ?seed=, loads the pressroom save, binds input to
-// the engine, re-renders on every state change, persists the save
-// after each move, plays the pressroom sounds, and runs the 250ms
-// tick that drives Deadline stories and the Speed Press clock.
+// main.js — boot and wiring for MISPRINT!
+// Job: read ?shot= / ?seed=, create the game, bind input to the engine,
+// re-render on every state change, and run the 250ms Deadline timer tick.
 
 import {
-  createGame, startEdition, startDaily, startSpeed, pickWord,
-  pickLetter, pickReplacement, useHint, nextStory, goFront, goHowTo,
-  goPressroom, moveFocus, confirmFocus, tickTimer, buyUpgrade,
+  createGame, startEdition, startExtra, startRush, pickWord, pickLetter,
+  pickReplacement, useHint, nextStory, goFront, goHowTo,
+  moveFocus, confirmFocus, tickTimer,
 } from "./engine.js";
 import { renderApp } from "./render.js";
 import { bindInput } from "./input.js";
 import { stageShot } from "./shots.js";
-import { loadSave, storeSave, resetSave } from "./save.js";
-import { setMuted, playStamp, playFlip, playGood, playBad, playUnmask } from "./audio.js";
 
 const root = document.getElementById("app");
 const params = new URLSearchParams(window.location.search);
@@ -21,98 +17,46 @@ const seedParam = params.get("seed");
 const seed = seedParam != null && seedParam !== "" ? Number(seedParam) : Math.floor(Math.random() * 1000000000);
 const shot = params.get("shot");
 
-const save = loadSave();
-const game = createGame(Number.isFinite(seed) ? seed : 7, save);
+const game = createGame(Number.isFinite(seed) ? seed : 7);
 const ui = { shotMode: !!shot };
-setMuted(save.muted);
 
 if (shot) {
   document.body.classList.add("shot-mode");
   stageShot(shot, game);
 }
 
-function persist() {
-  if (!ui.shotMode) storeSave(game.save);
-}
-
 function update() {
-  renderApp(root, game);
-  persist();
-}
-
-function soundFor(before, after) {
-  if (ui.shotMode) return;
-  if (after.screen === "fixed" && before.screen !== "fixed") {
-    if (after.current && after.current.held) playBad();
-    else playStamp();
-    return;
-  }
-  if (after.screen === "press" && before.screen !== "press") {
-    if (after.lastResult && after.lastResult.unmasked) playUnmask();
-    else playGood();
-    return;
-  }
-  const fb = after.current && after.current.feedback;
-  const prevFb = before.current && before.current.feedback;
-  if (fb && fb !== prevFb) {
-    if (fb.kind === "good") playGood();
-    else if (fb.kind === "bad" || fb.kind === "decoy") playBad();
-    else playFlip();
-  }
-}
-
-function act(fn) {
-  const before = { screen: game.screen, current: game.current ? { feedback: game.current.feedback } : null };
-  fn();
-  soundFor(before, game);
-  update();
+  renderApp(root, game, ui);
 }
 
 const handlers = {
-  onWord(i) { act(() => pickWord(game, i)); },
-  onLetter(i) { act(() => pickLetter(game, i)); },
-  onReplacement(letter) { act(() => pickReplacement(game, letter)); },
-  onHint() { act(() => useHint(game)); },
-  onNext() { act(() => nextStory(game)); },
-  onFront() { act(() => goFront(game)); },
-  onHowTo() { act(() => goHowTo(game)); },
-  onPressroom(tab) { act(() => goPressroom(game, tab)); },
-  onBuy(id) {
-    const result = buyUpgrade(game, id);
-    if (result.ok) playGood();
-    else playBad();
-    update();
-  },
-  onStartEdition(i) { act(() => startEdition(game, i)); },
-  onDaily() { act(() => startDaily(game)); },
-  onSpeed() { act(() => startSpeed(game)); },
-  onMute() {
-    game.save.muted = !game.save.muted;
-    setMuted(game.save.muted);
-    update();
-  },
-  onResetSave() {
-    game.save = resetSave();
-    setMuted(game.save.muted);
-    update();
-  },
+  onWord(i) { pickWord(game, i); update(); },
+  onLetter(i) { pickLetter(game, i); update(); },
+  onReplacement(letter) { pickReplacement(game, letter); update(); },
+  onHint() { useHint(game); update(); },
+  onNext() { nextStory(game); update(); },
+  onFront() { goFront(game); update(); },
+  onHowTo() { goHowTo(game); update(); },
+  onExtra() { startExtra(game); update(); },
+  onRush() { startRush(game); update(); },
+  onStartEdition(i) { startEdition(game, i); update(); },
   onMove(dir) { moveFocus(game, dir); update(); },
-  onConfirm() { act(() => confirmFocus(game)); },
-  onEscape() { act(() => goFront(game)); },
+  onConfirm() { confirmFocus(game); update(); },
+  onEscape() { goFront(game); update(); },
   onHintKey() {
     if (game.screen !== "story") return false;
     if (game.current && game.current.phase === "replacement") return false;
-    act(() => useHint(game));
+    useHint(game); update();
     return true;
   },
   onNextKey() {
-    if (game.screen !== "fixed") return false;
-    act(() => nextStory(game));
+    if (game.screen !== "fixed" && game.screen !== "rush-fixed") return false;
+    nextStory(game); update();
     return true;
   },
   onTypeLetter(letter) {
     if (game.screen !== "story" || !game.current || game.current.phase !== "replacement") return false;
-    act(() => pickReplacement(game, letter));
+    pickReplacement(game, letter); update();
     return true;
   },
 };
@@ -120,16 +64,40 @@ const handlers = {
 bindInput(root, handlers);
 update();
 
-// The press clock: a 250ms tick that advances Deadline stories and
-// the Speed Press run. Shot staging disables it entirely so the
-// hand-in screenshots stay deterministic.
+// Press clocks: one 250ms heartbeat drives both timers. The Deadline
+// edition ticks its per-story clock; Deadline Rush ticks its shared
+// 60-second clock on the story and rush-fixed screens, and deals the
+// next rush story by itself ~1.1s after a fix so the run never stalls
+// on a button. Shot staging disables the heartbeat entirely.
 let tickAccumulator = 0;
+let rushFixedMs = 0;
+let lastScreen = game.screen;
 setInterval(() => {
   if (ui.shotMode) return;
+  if (game.screen !== lastScreen) {
+    lastScreen = game.screen;
+    rushFixedMs = 0;
+    tickAccumulator = 0;
+  }
+  if (game.isRush && game.rush && !game.rush.ended && (game.screen === "story" || game.screen === "rush-fixed")) {
+    tickAccumulator += 250;
+    if (tickAccumulator >= 1000) {
+      tickAccumulator -= 1000;
+      tickTimer(game, 1);
+      update();
+    }
+    if (game.screen === "rush-fixed") {
+      rushFixedMs += 250;
+      if (rushFixedMs >= 1100) {
+        rushFixedMs = 0;
+        nextStory(game);
+        update();
+      }
+    }
+    return;
+  }
   const cur = game.current;
-  const timedStory = game.screen === "story" && cur && cur.timed && cur.phase !== "done";
-  const speedRun = game.mode === "speed" && game.speed && !game.speed.over && (game.screen === "story" || game.screen === "fixed");
-  if (!timedStory && !speedRun) {
+  if (game.screen !== "story" || !cur || !cur.timed || cur.phase === "done") {
     tickAccumulator = 0;
     return;
   }

@@ -1,7 +1,7 @@
-// main.ts — hand-in script for the MISPRINT! v3 make.fun entry.
-// Job: copy the finished game and its four screenshots into the
-// output directory, then build dossier.json with the house library
-// so the grader can judge the entry from screenshots + source.
+// main.ts — hand-in script for the MISPRINT! make.fun entry.
+// Job: copy the finished game and its screenshots into the output
+// directory, then build dossier.json with the house library so the
+// grader can judge the entry from screenshots + source outline.
 // Run: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ function copyInto(sourceName: string): boolean {
   return true;
 }
 
-const REQUIRED_SCREENSHOTS = ["1-cover.jpg", "2-howto.jpg", "3-fixed.jpg", "4-press.jpg"];
+const REQUIRED_SCREENSHOTS = ["1-cover.jpg", "2-gameplay.jpg", "3-rush.jpg", "4-press.jpg"];
 
 function missingScreenshots(): string[] {
   const shotsDir = join(repoDir, "screenshots");

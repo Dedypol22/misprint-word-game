@@ -1,12 +1,15 @@
-// shots.js — screenshot staging for MISPRINT! v3.
-// Drives the REAL engine into genuine, deterministic states for the
-// four hand-in screenshots (?shot=cover|howto|fixed|press). Nothing
-// here fakes state: every screen is reached through engine calls,
-// clue letters are earned by actually solving queued stories, and
-// the press shot unmasks a saboteur by printing a whole edition.
+// shots.js — screenshot staging for MISPRINT!
+// Job: drive the REAL engine into genuine, deterministic states for the
+// four hand-in screenshots (?shot=cover|gameplay|rush|press). Nothing
+// here fakes state: every screen is reached through engine calls. The
+// cover is the real front page with its Deadline Rush banner; the
+// gameplay shot stops mid-fix with the true-letter tray open; the rush
+// shot earns its score, streak and clock through real solves and real
+// timer ticks; the press shot earns its saboteur unmasking by actually
+// solving a whole edition.
 
 import {
-  startEdition, pickWord, pickLetter, pickReplacement, nextStory,
+  startEdition, startRush, pickWord, pickLetter, pickReplacement, nextStory, tickTimer,
 } from "./engine.js";
 
 function lieWordIndex(game, lieIndex) {
@@ -15,7 +18,7 @@ function lieWordIndex(game, lieIndex) {
 
 function solveCurrentStory(game) {
   let guard = 0;
-  while (game.current && game.current.phase !== "done" && guard < 60) {
+  while (game.current && game.current.phase !== "done" && guard < 40) {
     guard += 1;
     const cur = game.current;
     const lie = cur.lies.find((l) => !l.fixed);
@@ -28,60 +31,63 @@ function solveCurrentStory(game) {
 }
 
 function stageCover(game) {
-  // The genuine first screen: masthead, the CAT → HAT twist strip
-  // with the campaign's counts, the saboteur panel, mode cards and
-  // all seven edition cards.
+  // The genuine first screen: masthead, the CAT → HAT twist strip, the
+  // Deadline Rush banner, the saboteur panel, and the edition cards.
   game.screen = "front";
   return "front";
 }
 
-function stageHowTo(game) {
-  game.screen = "howto";
-  return "howto";
-}
-
-function stageFixed(game) {
-  // Morning Edition: print story 1 (clue M), advance, then print
-  // story 2 — the fixed screen shows the FIXED stamp, the flipped
-  // true letter, the gloss cards and two saboteur clues earned.
+function stageGameplay(game) {
+  // Morning Edition, mid-fix: story 1 printed clean (clue M banked,
+  // streak lit), then on the salt story the guilty word and its lying
+  // letter are picked — the shot freezes with the true-letter tray
+  // open, one tap from the FIXED stamp.
   startEdition(game, 0);
   solveCurrentStory(game);
   nextStory(game);
+  const lie = game.current.lies[0];
+  pickWord(game, lieWordIndex(game, lie.index));
+  pickLetter(game, lie.at);
+  return "story";
+}
+
+function stageRush(game) {
+  // Deadline Rush mid-run: two perfect fixes banked through real
+  // solves and real clock ticks (score and streak earned, +2s bought
+  // back each time), third story open with its guilty word picked so
+  // the letter tiles show under a running clock.
+  startRush(game);
+  tickTimer(game, 6);
   solveCurrentStory(game);
-  return "fixed";
+  nextStory(game);
+  tickTimer(game, 5);
+  solveCurrentStory(game);
+  nextStory(game);
+  tickTimer(game, 8);
+  const lie = game.current.lies.find((l) => !l.fixed);
+  pickWord(game, lieWordIndex(game, lie.index));
+  return "story";
 }
 
 function stagePress(game) {
-  // City Desk played end to end: six printed stories spell the
-  // saboteur's name, so press time shows the unmasking finale with
-  // grade, stars and the case file closed.
+  // City Desk played end to end: five printed stories spell the
+  // saboteur's name, so the press screen shows the unmasking finale.
   startEdition(game, 1);
   let guard = 0;
-  while (game.screen !== "press" && game.screen !== "complete" && guard < 16) {
+  while (game.screen !== "press" && guard < 12) {
     guard += 1;
     solveCurrentStory(game);
     nextStory(game);
   }
-  return game.screen;
-}
-
-function stageStory(game) {
-  // Mid-play: Morning Edition story 1 with the guilty word already
-  // tapped, so the letter tiles are on screen. Used for playtest
-  // evidence; the hand-in uses the four shots in shots.json.
-  startEdition(game, 0);
-  const lie = game.current.lies[0];
-  pickWord(game, lieWordIndex(game, lie.index));
-  return "story";
+  return "press";
 }
 
 export function stageShot(name, game) {
   switch (name) {
     case "cover": return stageCover(game);
-    case "howto": return stageHowTo(game);
-    case "fixed": return stageFixed(game);
+    case "gameplay": return stageGameplay(game);
+    case "rush": return stageRush(game);
     case "press": return stagePress(game);
-    case "story": return stageStory(game);
     default: return game.screen;
   }
 }
